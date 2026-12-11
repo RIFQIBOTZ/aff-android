@@ -45,6 +45,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
 import kotlin.math.abs
+import kotlin.math.hypot
 
 const val APP_URL = "https://rifqibotz.github.io/aff/"
 
@@ -107,6 +108,10 @@ class BubbleService : Service() {
     private lateinit var btnStop: Button
     private lateinit var btnUndo: Button
     private val methodBtns = LinkedHashMap<String, Button>()
+    private lateinit var trash: TextView
+    private lateinit var trashLp: WindowManager.LayoutParams
+    private var trashAttached = false
+    private var overTrash = false
 
     private var st: JSONObject? = null
     private var stAt = 0L
@@ -125,6 +130,7 @@ class BubbleService : Service() {
     private var dp = 1f
 
     private val size: Int get() = d(52)
+    private val trashSize: Int get() = d(64)
     private fun d(v: Int) = (v * dp).toInt()
 
     private val hideTask = Runnable { go(0) }
@@ -176,6 +182,7 @@ class BubbleService : Service() {
         buildEngine()
         buildBubble()
         buildPanel()
+        buildTrash()
         ready = true
         ui.post(poll)
     }
@@ -186,6 +193,8 @@ class BubbleService : Service() {
         measureScreen()
         ui.removeCallbacks(hideTask)
         closePanel(false)
+        hideTrash()
+        overTrash = false
         mode = 0
         fadeBubble(0.5f, false)
         applyPos(false)
@@ -195,6 +204,7 @@ class BubbleService : Service() {
         ui.removeCallbacksAndMessages(null)
         xAnim?.cancel()
         runCatching { if (panelAttached) wm.removeView(panel) }
+        runCatching { if (trashAttached) wm.removeView(trash) }
         runCatching { wm.removeView(bubble) }
         runCatching { wm.removeView(engine); engine.destroy() }
         if (instance === this) instance = null
@@ -359,18 +369,26 @@ class BubbleService : Service() {
                             bubbleLp.x = (ox + dx).toInt()
                             bubbleLp.y = (oy + dy).toInt().coerceIn(0, screenH - size)
                             wm.updateViewLayout(bubble, bubbleLp)
+                            updateTrashOverlap()
                         }
                         return true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         touching = false
-                        bubble.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(2.5f)).start()
-                        if (moved) {
-                            onRight = e.rawX > screenW / 2
-                            prefs(this@BubbleService).edit().putBoolean("right", onRight).putInt("y", bubbleLp.y).apply()
-                            go(1)
-                        } else if (e.action == MotionEvent.ACTION_UP) {
-                            onTap(openAtDown)
+                        if (moved) hideTrash()
+                        if (moved && overTrash) {
+                            overTrash = false
+                            removeBubble()
+                        } else {
+                            overTrash = false
+                            bubble.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(2.5f)).start()
+                            if (moved) {
+                                onRight = e.rawX > screenW / 2
+                                prefs(this@BubbleService).edit().putBoolean("right", onRight).putInt("y", bubbleLp.y).apply()
+                                go(1)
+                            } else if (e.action == MotionEvent.ACTION_UP) {
+                                onTap(openAtDown)
+                            }
                         }
                         return true
                     }
@@ -426,6 +444,83 @@ class BubbleService : Service() {
         if (mode == 2) closePanel(true)
         mode = 1
         fadeBubble(1f)
+        showTrash()
+    }
+
+    // ---------- target hapus (seret ke bawah, seperti Messenger) ----------
+    @SuppressLint("ClickableViewAccessibility")
+    private fun buildTrash() {
+        trash = TextView(themed).apply {
+            gravity = Gravity.CENTER
+            textSize = 20f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            text = "\u2715" // ✕
+            alpha = 0f
+        }
+        trashLp = WindowManager.LayoutParams(
+            trashSize, trashSize, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = d(90) }
+        renderTrash(false)
+    }
+
+    private fun showTrash() {
+        if (!trashAttached) { wm.addView(trash, trashLp); trashAttached = true }
+        trash.animate().cancel()
+        trash.scaleX = 0.6f; trash.scaleY = 0.6f
+        trash.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(160).setInterpolator(OvershootInterpolator(2f)).start()
+    }
+
+    private fun hideTrash() {
+        if (!trashAttached) return
+        trash.animate().cancel()
+        trash.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(140)
+            .setInterpolator(AccelerateInterpolator())
+            .withEndAction { runCatching { wm.removeView(trash) }; trashAttached = false }.start()
+    }
+
+    private fun renderTrash(highlighted: Boolean) {
+        trash.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (highlighted) 0xFFFF4D4D.toInt() else 0xB3202020.toInt())
+            setStroke(d(2), if (highlighted) Color.WHITE else 0x40FFFFFF)
+        }
+        trash.animate().cancel()
+        trash.animate().scaleX(if (highlighted) 1.18f else 1f).scaleY(if (highlighted) 1.18f else 1f)
+            .setDuration(120).setInterpolator(DecelerateInterpolator()).start()
+    }
+
+    /** Jarak pusat bubble ke pusat target hapus; posisi target dihitung dari gravity BOTTOM|CENTER_HORIZONTAL-nya sendiri. */
+    private fun updateTrashOverlap() {
+        val cx = bubbleLp.x + size / 2f
+        val cy = bubbleLp.y + size / 2f
+        val tcx = screenW / 2f
+        val tcy = screenH - d(90) - trashSize / 2f
+        val within = hypot((cx - tcx).toDouble(), (cy - tcy).toDouble()) < d(60)
+        if (within != overTrash) {
+            overTrash = within
+            renderTrash(overTrash)
+            bubble.animate().cancel()
+            bubble.animate().scaleX(if (overTrash) 0.8f else 1f).scaleY(if (overTrash) 0.8f else 1f)
+                .setDuration(140).setInterpolator(DecelerateInterpolator()).start()
+            if (overTrash) buzz()
+        }
+    }
+
+    /** Gelembung dilepas di atas target hapus: matikan sama seperti saklar bubble di app dimatikan. */
+    private fun removeBubble() {
+        buzz()
+        ui.removeCallbacks(hideTask)
+        bubble.animate().cancel()
+        bubble.animate().scaleX(0f).scaleY(0f).alpha(0f).setDuration(180)
+            .setInterpolator(AccelerateInterpolator())
+            .withEndAction {
+                prefs(this@BubbleService).edit().putBoolean("enabled", false).apply()
+                stopSelf()
+            }.start()
     }
 
     private fun fadeBubble(to: Float, animated: Boolean = true) {
