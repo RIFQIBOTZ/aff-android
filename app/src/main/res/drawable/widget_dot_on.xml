@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Indikator bulat saat gelembung ON: lime, sama dengan aksen utama web/bubble -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#FFB8FF3A" />
+</shape>

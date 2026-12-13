@@ -85,11 +85,13 @@ class BubbleService : Service() {
         fun start(c: Context) {
             prefs(c).edit().putBoolean("enabled", true).apply()
             c.startForegroundService(Intent(c, BubbleService::class.java))
+            BubbleWidgetProvider.refresh(c)
         }
 
         fun stop(c: Context) {
             prefs(c).edit().putBoolean("enabled", false).apply()
             c.stopService(Intent(c, BubbleService::class.java))
+            BubbleWidgetProvider.refresh(c)
         }
     }
 
@@ -162,6 +164,7 @@ class BubbleService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             prefs(this).edit().putBoolean("enabled", false).apply()
+            BubbleWidgetProvider.refresh(this)
             stopSelf()
         }
         return START_NOT_STICKY
@@ -175,6 +178,7 @@ class BubbleService : Service() {
         startFg()
         if (!Settings.canDrawOverlays(this)) {
             prefs(this).edit().putBoolean("enabled", false).apply()
+            BubbleWidgetProvider.refresh(this)
             stopSelf()
             return
         }
@@ -208,6 +212,7 @@ class BubbleService : Service() {
         runCatching { wm.removeView(bubble) }
         runCatching { wm.removeView(engine); engine.destroy() }
         if (instance === this) instance = null
+        BubbleWidgetProvider.refresh(this) // jaga-jaga kalau service berhenti tanpa lewat stop()/ACTION_STOP
         super.onDestroy()
     }
 
@@ -519,6 +524,7 @@ class BubbleService : Service() {
             .setInterpolator(AccelerateInterpolator())
             .withEndAction {
                 prefs(this@BubbleService).edit().putBoolean("enabled", false).apply()
+                BubbleWidgetProvider.refresh(this@BubbleService)
                 stopSelf()
             }.start()
     }
