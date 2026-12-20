@@ -11,7 +11,7 @@ Web (repo `aff`) tetap menjadi satu-satunya sumber logika: timer, data sesi, imp
   - timer sesi dan status
   - Mulai / Jeda / Lanjut
   - Selesai (dua tap: tap pertama berubah menjadi "Yakin?")
-  - lima tombol metode: Manual, GPT, Claude, Muse, Koleksi (aktif hanya saat timer jalan)
+  - lima tombol metode: Manual, GPT, Muse, Claude, Koleksi (aktif hanya saat timer jalan)
   - Undo tap terakhir (menampilkan metode yang akan dibatalkan)
   - Visit web (membuka layar utama)
 - **Dua mode gelembung**: samar (setengah keluar di tepi layar, redup) dan nonjol (penuh dan jelas). Sentuhan di luar gelembung otomatis menutup panel atau membuatnya samar lagi.
@@ -118,7 +118,7 @@ Matikan gelembung dari Setelan di web atau lewat aksi **Matikan** di notifikasi.
 ### `window.trackerAPI` (didefinisikan `script.js` di web, dipanggil gelembung)
 | Fungsi | Hasil |
 |---|---|
-| `state()` | `{active, running, elapsed, counts:{manual,gpt,claude,muse,koleksi}, total, last}` |
+| `state()` | `{active, running, elapsed, counts:{manual,gpt,muse,claude,koleksi}, total, last}` |
 | `main()` | mulai / jeda / lanjut sesuai status saat ini, lalu mengembalikan `state()` |
 | `tap(metode)` | +1 sharelink pada metode (`manual`, `gpt`, `claude`, `muse`, `koleksi`) |
 | `undo()` | membatalkan tap terakhir |

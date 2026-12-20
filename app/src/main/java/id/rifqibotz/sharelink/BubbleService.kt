@@ -18,6 +18,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -27,6 +28,7 @@ import android.os.Vibrator
 import android.provider.Settings
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.view.ContextThemeWrapper
@@ -56,12 +58,12 @@ private val ORANGE = 0xFFFF8A3A.toInt()
 private val GRAY = 0xFF8A99A8.toInt()
 private val INK = 0xFF050D0B.toInt()
 private val SOFT = 0xFF1B2A25.toInt()
-// Warna metode sama dengan web (sky, lime, pink, ungu, amber). Palet lama: Claude dan Koleksi nyaris identik (jarak RGB 28 dari 441).
+// Warna metode sama dengan web (sky, lime, ungu, pink, amber). Palet lama: Claude dan Koleksi nyaris identik (jarak RGB 28 dari 441).
 private val METHODS = listOf(
     Triple("manual", "Manual", 0xFF52D6FF.toInt()),
     Triple("gpt", "GPT", 0xFFB8FF3A.toInt()),
-    Triple("claude", "Claude", 0xFFFF4D96.toInt()),
     Triple("muse", "Muse", 0xFF9A6BFF.toInt()),
+    Triple("claude", "Claude", 0xFFFF4D96.toInt()),
     Triple("koleksi", "Koleksi", 0xFFFFB23A.toInt())
 )
 private const val PANEL_DP = 272
@@ -562,15 +564,25 @@ class BubbleService : Service() {
     private fun grad(c1: Int, c2: Int, r: Float): Drawable =
         GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(c1, c2)).apply { cornerRadius = r * dp }
 
-    private fun methodText(label: String, n: Int): CharSequence {
-        val sb = SpannableStringBuilder(label)
-        sb.setSpan(RelativeSizeSpan(0.92f), 0, label.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+    private fun methodText(label: String, n: Int, color: Int): CharSequence {
+        val sb = SpannableStringBuilder(n.toString())
+        sb.setSpan(RelativeSizeSpan(1.85f), 0, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(StyleSpan(Typeface.BOLD), 0, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         sb.append("\n")
         val start = sb.length
-        sb.append(n.toString())
-        sb.setSpan(RelativeSizeSpan(1.9f), start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.append(label)
+        sb.setSpan(RelativeSizeSpan(0.77f), start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(ForegroundColorSpan(color), start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         return sb
+    }
+
+    /** Kartu gelap dengan garis warna metode di sisi atas. */
+    private fun cardBg(color: Int): Drawable {
+        val r = 13f * dp
+        val base = GradientDrawable().apply { setColor(color); cornerRadius = r }
+        val card = GradientDrawable().apply { setColor(0xFF16231E.toInt()); cornerRadius = r }
+        return LayerDrawable(arrayOf(base, card)).apply { setLayerInset(1, 0, d(3), 0, 0) }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -640,25 +652,23 @@ class BubbleService : Service() {
         rowMain.addView(btnStop, LinearLayout.LayoutParams(0, d(48), 1f).apply { leftMargin = d(8) })
         panel.addView(rowMain, top())
 
-        // 5 metode tidak muat satu baris di panel 272 dp: dibagi 3 + 2 per baris.
-        for (chunk in METHODS.chunked(3)) {
-            val rowM = LinearLayout(themed).apply { orientation = LinearLayout.HORIZONTAL }
-            for ((i, m) in chunk.withIndex()) {
-                val key = m.first
-                val b = btn(m.second, grad(m.third, m.third, 16f), INK) {
-                    if (st?.optBoolean("running") == true) {
-                        buzz()
-                        call("tap('$key')")
-                        pulse()
-                        flashRing(m.third)
-                    }
+        val rowM = LinearLayout(themed).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, m) in METHODS.withIndex()) {
+            val key = m.first
+            val b = btn(m.second, cardBg(m.third), Color.WHITE) {
+                if (st?.optBoolean("running") == true) {
+                    buzz()
+                    call("tap('$key')")
+                    pulse()
+                    flashRing(m.third)
                 }
-                b.maxLines = 2
-                methodBtns[key] = b
-                rowM.addView(b, LinearLayout.LayoutParams(0, d(72), 1f).apply { if (i > 0) leftMargin = d(6) })
             }
-            panel.addView(rowM, top())
+            b.maxLines = 2
+            b.setPadding(0, d(3), 0, 0)
+            methodBtns[key] = b
+            rowM.addView(b, LinearLayout.LayoutParams(0, d(74), 1f).apply { if (i > 0) leftMargin = d(5) })
         }
+        panel.addView(rowM, top())
 
         val rowBottom = LinearLayout(themed).apply { orientation = LinearLayout.HORIZONTAL }
         btnUndo = btn("Undo", grad(SOFT, SOFT, 14f), Color.WHITE) {
@@ -775,9 +785,9 @@ class BubbleService : Service() {
         val running = s?.optBoolean("running") == true
         val counts = s?.optJSONObject("counts")
         val last = if (s != null && !s.isNull("last")) s.optString("last") else null
-        for ((key, label, _) in METHODS) {
+        for ((key, label, color) in METHODS) {
             methodBtns[key]?.let {
-                it.text = methodText(label, counts?.optInt(key) ?: 0)
+                it.text = methodText(label, counts?.optInt(key) ?: 0, color)
                 it.isEnabled = running
                 it.alpha = if (running) 1f else 0.4f
             }
