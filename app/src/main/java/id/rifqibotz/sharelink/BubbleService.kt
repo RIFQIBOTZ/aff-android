@@ -56,11 +56,12 @@ private val ORANGE = 0xFFFF8A3A.toInt()
 private val GRAY = 0xFF8A99A8.toInt()
 private val INK = 0xFF050D0B.toInt()
 private val SOFT = 0xFF1B2A25.toInt()
-// Warna metode sama dengan web (sky, lime, pink, amber). Palet lama: Claude dan Koleksi nyaris identik (jarak RGB 28 dari 441).
+// Warna metode sama dengan web (sky, lime, pink, ungu, amber). Palet lama: Claude dan Koleksi nyaris identik (jarak RGB 28 dari 441).
 private val METHODS = listOf(
     Triple("manual", "Manual", 0xFF52D6FF.toInt()),
     Triple("gpt", "GPT", 0xFFB8FF3A.toInt()),
     Triple("claude", "Claude", 0xFFFF4D96.toInt()),
+    Triple("muse", "Muse", 0xFF9A6BFF.toInt()),
     Triple("koleksi", "Koleksi", 0xFFFFB23A.toInt())
 )
 private const val PANEL_DP = 272
@@ -639,22 +640,25 @@ class BubbleService : Service() {
         rowMain.addView(btnStop, LinearLayout.LayoutParams(0, d(48), 1f).apply { leftMargin = d(8) })
         panel.addView(rowMain, top())
 
-        val rowM = LinearLayout(themed).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((i, m) in METHODS.withIndex()) {
-            val key = m.first
-            val b = btn(m.second, grad(m.third, m.third, 16f), INK) {
-                if (st?.optBoolean("running") == true) {
-                    buzz()
-                    call("tap('$key')")
-                    pulse()
-                    flashRing(m.third)
+        // 5 metode tidak muat satu baris di panel 272 dp: dibagi 3 + 2 per baris.
+        for (chunk in METHODS.chunked(3)) {
+            val rowM = LinearLayout(themed).apply { orientation = LinearLayout.HORIZONTAL }
+            for ((i, m) in chunk.withIndex()) {
+                val key = m.first
+                val b = btn(m.second, grad(m.third, m.third, 16f), INK) {
+                    if (st?.optBoolean("running") == true) {
+                        buzz()
+                        call("tap('$key')")
+                        pulse()
+                        flashRing(m.third)
+                    }
                 }
+                b.maxLines = 2
+                methodBtns[key] = b
+                rowM.addView(b, LinearLayout.LayoutParams(0, d(72), 1f).apply { if (i > 0) leftMargin = d(6) })
             }
-            b.maxLines = 2
-            methodBtns[key] = b
-            rowM.addView(b, LinearLayout.LayoutParams(0, d(72), 1f).apply { if (i > 0) leftMargin = d(6) })
+            panel.addView(rowM, top())
         }
-        panel.addView(rowM, top())
 
         val rowBottom = LinearLayout(themed).apply { orientation = LinearLayout.HORIZONTAL }
         btnUndo = btn("Undo", grad(SOFT, SOFT, 14f), Color.WHITE) {
