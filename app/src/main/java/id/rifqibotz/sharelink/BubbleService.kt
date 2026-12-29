@@ -38,6 +38,7 @@ import android.view.WindowManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -260,11 +261,29 @@ class BubbleService : Service() {
     }
 
     // ---------- engine (WebView tersembunyi) ----------
+    inner class BubbleBridge {
+        @JavascriptInterface
+        fun getExportFolder(): String = ExportStorage.getExportFolder(this@BubbleService)
+
+        @JavascriptInterface
+        fun saveExportFile(name: String, content: String, overwrite: Boolean, autoMode: Boolean): String =
+            ExportStorage.saveExportFile(this@BubbleService, name, content, overwrite, autoMode)
+
+        @JavascriptInterface
+        fun saveFile(name: String, content: String): Boolean = try {
+            val res = JSONObject(saveExportFile(name, content, false, false))
+            res.optBoolean("ok", false)
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun buildEngine() {
         engine = WebView(applicationContext)
         engine.settings.javaScriptEnabled = true
         engine.settings.domStorageEnabled = true
+        engine.addJavascriptInterface(BubbleBridge(), "AndroidBridge")
         engine.webViewClient = WebViewClient()
         engine.alpha = 0.01f
         val lp = WindowManager.LayoutParams(
@@ -692,6 +711,10 @@ class BubbleService : Service() {
         panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(240)
             .setInterpolator(OvershootInterpolator(1.15f)).withLayer().start()
         ui.post(tick)
+        engine.evaluateJavascript(
+            "(function(){try{var t=window.trackerAPI;if(t&&t.autoExport)t.autoExport()}catch(e){}})()",
+            null
+        )
     }
 
     private fun closePanel(animated: Boolean) {
