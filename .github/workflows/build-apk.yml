@@ -23,8 +23,18 @@ jobs:
       - name: Terima lisensi Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      - name: Ambil versi dari repo aff
+        id: ver
+        run: |
+          WEB_VER=$(curl -fsSL https://raw.githubusercontent.com/RIFQIBOTZ/aff/main/version.json | jq -r '.build // empty' || true)
+          if [ -n "$WEB_VER" ]; then
+            echo "name=${WEB_VER}.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build APK debug
-        run: gradle assembleDebug --no-daemon -PappVersionCode=${{ github.run_number }}
+        run: gradle assembleDebug --no-daemon -PappVersionCode=${{ github.run_number }} -PappVersionName=${{ steps.ver.outputs.name }}
 
       - uses: actions/upload-artifact@v4
         with:
