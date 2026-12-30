@@ -293,6 +293,7 @@ class BubbleService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START }
         wm.addView(engine, lp)
+        engine.clearCache(true) // cache HTTP saja; localStorage (data sesi) tidak tersentuh
         engine.loadUrl(APP_URL)
     }
 
