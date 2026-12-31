@@ -22,6 +22,13 @@ android {
             keyPassword = "android"
         }
     }
+    buildTypes {
+        release {
+            // Pakai keystore yang sama agar pembaruan APK tidak bentrok dan data localStorage tetap aman
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

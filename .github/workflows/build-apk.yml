@@ -1,9 +1,12 @@
-name: Build APK
+name: Build & Release APK
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -33,10 +36,28 @@ jobs:
             echo "name=1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build APK debug
-        run: gradle assembleDebug --no-daemon -PappVersionCode=${{ github.run_number }} -PappVersionName=${{ steps.ver.outputs.name }}
+      - name: Build APK release
+        run: gradle assembleRelease --no-daemon -PappVersionCode=${{ github.run_number }} -PappVersionName=${{ steps.ver.outputs.name }}
+
+      - name: Siapkan APK rilis
+        run: cp app/build/outputs/apk/release/app-release.apk "Sharelink-v${{ steps.ver.outputs.name }}.apk"
+
+      - name: Publikasikan GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.ver.outputs.name }}"
+          FILE="Sharelink-${TAG}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+          else
+            gh release create "$TAG" "$FILE" \
+              --title "Sharelink ${TAG}" \
+              --notes "Rilis otomatis dari \`main\` (${GITHUB_SHA::7}). Unduh file \`.apk\` di bawah untuk instal atau perbarui aplikasi tanpa menghapus data." \
+              --latest
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: sharelink-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: Sharelink-v${{ steps.ver.outputs.name }}.apk
